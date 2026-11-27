@@ -1,0 +1,4 @@
+# Solo entra a la imagen lo que la app necesita.
+*
+!app/
+app/__pycache__/

@@ -1,0 +1,17 @@
+# Se generan desde bootstrap/ en cada cuenta (terraform output -raw ...).
+infra/backend.hcl
+infra/base.auto.tfvars
+
+# Python
+__pycache__/
+*.pyc
+
+# Terraform. El estado de infra/ vive en S3; el de bootstrap/ es local y NO se sube.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+# OJO: .terraform.lock.hcl SÍ se sube: fija las versiones de los proveedores.
+
+.DS_Store

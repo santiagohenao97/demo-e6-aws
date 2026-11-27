@@ -1,0 +1,88 @@
+# PUBLICAR: una etiqueta de git (v1.4.0) se convierte en una imagen en ECR con ESA misma etiqueta.
+# Se dispara solo al empujar la etiqueta:   git tag v1.4.0 && git push origin v1.4.0
+# Se publica una vez; se despliega las veces que haga falta (flujo 'desplegar').
+name: publicar
+run-name: publicar ${{ inputs.version || github.ref_name }}
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Etiqueta de git ya existente (ej. v1.4.0)"
+        required: true
+
+permissions:
+  contents: read
+  id-token: write # para pedirle a AWS credenciales temporales por OIDC
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment: ${{ vars.ENTORNO }}
+    concurrency:
+      group: publicar-${{ inputs.version || github.ref_name }}
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ inputs.version || github.ref_name }}
+      REGISTRO: ${{ vars.ECR_REPOSITORIO }}
+    steps:
+      - name: Revisar la configuración del repositorio
+        env:
+          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          ENTORNO: ${{ vars.ENTORNO }}
+        run: |
+          for v in AWS_ROLE_ARN AWS_REGION ENTORNO REGISTRO; do
+            [ -n "${!v}" ] || { echo "::error::Falta la variable $v en el repositorio. Mira el paso 4 del README."; exit 1; }
+          done
+
+      - name: Traer el código en ${{ env.VERSION }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.VERSION }}
+
+      - name: Pruebas unitarias
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Credenciales temporales de AWS (OIDC, sin claves)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Iniciar sesión en ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: ¿Esa versión ya está publicada?
+        id: existe
+        run: |
+          if aws ecr describe-images --repository-name "${REGISTRO#*/}" --image-ids imageTag="$VERSION" >/dev/null 2>&1; then
+            echo "si=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::$VERSION ya existe en ECR. Las etiquetas son inmutables: no se vuelve a construir."
+          fi
+
+      - name: Construir y subir
+        if: steps.existe.outputs.si != 'true'
+        run: |
+          REVISION=$(git rev-parse HEAD)
+          docker build . -t "$REGISTRO:$VERSION" \
+            --label org.opencontainers.image.version="$VERSION" \
+            --label org.opencontainers.image.revision="$REVISION" \
+            --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY"
+          docker push "$REGISTRO:$VERSION"
+
+      - name: Evidencia
+        run: |
+          HUELLA=$(aws ecr describe-images --repository-name "${REGISTRO#*/}" --image-ids imageTag="$VERSION" \
+            --query 'imageDetails[0].imageDigest' --output text)
+          {
+            echo "### Imagen publicada: $VERSION"
+            echo "| Dato | Valor |"
+            echo "|---|---|"
+            echo "| Commit | \`$(git rev-parse --short HEAD)\` |"
+            echo "| Imagen | \`$REGISTRO:$VERSION\` |"
+            echo "| Huella (digest) | \`$HUELLA\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$REGISTRO:$VERSION  $HUELLA"
