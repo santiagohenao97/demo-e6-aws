@@ -59,6 +59,10 @@ if aws ecr describe-repositories --region "$REGION" --repository-names "$PROYECT
 else aviso "aún no existe el repositorio de imágenes $PROYECTO (paso 2)"; fi
 [ -f infra/backend.hcl ] && ok "infra/backend.hcl generado" || aviso "falta infra/backend.hcl (paso 3)"
 if command -v gh >/dev/null; then
+  real=$(gh api "repos/$REPO/actions/oidc/customization/sub" --jq .sub_claim_prefix 2>/dev/null)
+  if [ -z "$real" ]; then aviso "no pude consultar cómo se presenta $REPO ante AWS (¿existe el repo?)"
+  elif [ "$real" = "$(valor sujeto_github)" ]; then ok "sujeto_github coincide con lo que firma GitHub"
+  else falla "sujeto_github no coincide. GitHub firma como: $real"; fi
   vars=$(gh variable list --repo "$REPO" --json name --jq '.[].name' 2>/dev/null | tr '\n' ' ')
   case "$vars" in *AWS_ROLE_ARN*) ok "variables de GitHub: $vars";; *) aviso "faltan las variables en GitHub (paso 4)";; esac
 fi

@@ -5,10 +5,15 @@
 # los roles y la etiqueta Proyecto de todo lo que se crea.
 proyecto = "reservas-canchas"
 
-region = "us-east-1"
+region = "us-east-2"
 
-# Tu repositorio en GitHub (dueño/nombre): solo sus Actions podrán desplegar.
+# Tu repositorio en GitHub (dueño/nombre).
 repositorio_github = "santiagohenao97/demo-e6-aws"
+
+# Cómo se presenta tu repositorio ante AWS. GitHub incluye los ID numéricos del dueño y del
+# repositorio: si alguien borra el repo y crea otro con el mismo nombre, NO hereda el acceso.
+# Cópialo de:  gh api repos/<dueño>/<repositorio>/actions/oidc/customization/sub --jq .sub_claim_prefix
+sujeto_github = "repo:santiagohenao97@51752344/demo-e6-aws@1474097875"
 
 # Entorno: también es el nombre del entorno de GitHub desde el que se despliega.
 entorno = "demostracion"

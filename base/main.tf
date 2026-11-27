@@ -200,11 +200,12 @@ data "aws_iam_policy_document" "confianza_github" {
       variable = "token.actions.githubusercontent.com:aud"
       values   = ["sts.amazonaws.com"]
     }
-    # Solo ESTE repositorio y solo desde el entorno de GitHub indicado. Un fork no entra.
+    # Solo ESTE repositorio (con sus ID inmutables) y solo desde el entorno indicado.
+    # Ni una copia del repositorio ni otra rama sin ese entorno pueden entrar.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.repositorio_github}:environment:${var.entorno}"]
+      values   = ["${var.sujeto_github}:environment:${var.entorno}"]
     }
   }
 }

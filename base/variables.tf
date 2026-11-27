@@ -25,6 +25,16 @@ variable "repositorio_github" {
   }
 }
 
+variable "sujeto_github" {
+  description = "Prefijo del 'sub' con que GitHub firma los tokens del repositorio (incluye ID inmutables)."
+  type        = string
+
+  validation {
+    condition     = startswith(var.sujeto_github, "repo:") && !strcontains(var.sujeto_github, "*")
+    error_message = "Debe empezar por repo: y no llevar comodines. Cópialo con: gh api repos/<dueño>/<repo>/actions/oidc/customization/sub --jq .sub_claim_prefix"
+  }
+}
+
 variable "entorno" {
   description = "Entorno de GitHub desde el que se permite desplegar."
   type        = string
