@@ -96,6 +96,8 @@ terraform -chdir=base apply
 terraform -chdir=base output
 ```
 
+**`-chdir=base`** le dice a Terraform en qué carpeta trabajar: `terraform -chdir=base plan` es lo mismo que `cd base && terraform plan && cd ..`. Este repositorio tiene dos carpetas de Terraform con estados distintos (`base/` e `infra/`); con `-chdir` todos los comandos salen desde la raíz y siempre queda claro cuál estás tocando. Va antes del subcomando.
+
 ### Qué hace `init`
 
 `init` prepara la carpeta antes de cualquier otro comando. Mira lo que deja en `base/.terraform/` y en `infra/.terraform/`:
@@ -145,6 +147,32 @@ terraform -chdir=infra init -backend-config=backend.hcl
 | Versionado | Cada `apply` deja una versión del archivo: se puede revisar qué cambió y recuperar la anterior |
 | Bloqueo (`use_lockfile`) | Mientras alguien hace `plan` o `apply` existe `terraform.tfstate.tflock` y nadie más puede escribir |
 
+#### Cómo leer la política
+
+Cada `statement` es una regla con estas partes:
+
+```hcl
+statement {
+  sid       = "SoloConexionCifrada"      # nombre de la regla. Solo sirve para leerla
+  effect    = "Deny"                     # Allow (permite) o Deny (niega)
+  actions   = ["s3:*"]                   # qué operaciones (aquí: todas las de S3)
+  resources = [bucket, "bucket/*"]       # sobre qué: el bucket y cada archivo dentro
+  principals {                           # a quién (aquí: a cualquiera)
+    type        = "*"
+    identifiers = ["*"]
+  }
+  condition {                            # cuándo aplica la regla
+    test     = "Bool"                    # el operador: Bool, StringEquals, ArnNotLike…
+    variable = "aws:SecureTransport"     # un dato que AWS calcula en cada petición
+    values   = ["false"]                 # el valor contra el que se compara
+  }
+}
+```
+
+Se lee: *"niega cualquier operación sobre el bucket a cualquiera, **cuando** la conexión no es HTTPS"*. La segunda regla cambia la condición por `ArnNotLike` sobre `aws:PrincipalArn` (el ARN de quien pide): *"niega todo a quien **no** esté en la lista"*.
+
+Por qué la lista se escribe con `Deny` y no con `Allow`: AWS niega todo por defecto, un `Allow` deja pasar y **un `Deny` gana siempre**. Un administrador ya tiene un `Allow` a todo en su propio usuario; dentro de la misma cuenta eso basta para leer el bucket. Una política que solo dijera "permito a estas personas" no dejaría afuera a nadie. Solo un `Deny` lo hace.
+
 El rol de GitHub Actions **no** está en la lista: el flujo despliega versiones, no cambia infraestructura. Compruébalo:
 
 ```bash
@@ -180,11 +208,35 @@ El plan debe decir `6 to add, 0 to change, 0 to destroy` y mostrar `Acquiring st
 
 ## 6. Publicar una versión
 
+Las etiquetas `v1.4.0`, `v1.5.0` y `v1.5.1` **ya vienen en el repositorio**: no las crees de nuevo (`git tag v1.4.0` respondería `fatal: tag 'v1.4.0' already exists`). Lo que falta es que el flujo `publicar` corra para esa versión. Revisa si ya hay una ejecución:
+
 ```bash
-git tag v1.4.0
-git push origin v1.4.0
-gh run watch                                      # o mira la pestaña Actions
+gh run list --workflow=publicar.yml --limit 5
 ```
+
+Si no hay ninguna ejecución verde de `v1.4.0`, lánzala a mano:
+
+```bash
+gh workflow run publicar.yml -f version=v1.4.0
+```
+
+Y síguela:
+
+```bash
+gh run watch
+```
+
+**Lo que dispara el flujo es empujar una etiqueta, no cada commit** (`on: push: tags: ["v*"]` en `publicar.yml`). No todo commit es una versión; la etiqueta es la decisión explícita de publicar y le da nombre a la imagen. Para una versión **nueva** (por ejemplo `v1.5.2`, después de hacer commit de tus cambios) el camino es crear y empujar la etiqueta:
+
+```bash
+git tag v1.5.2
+```
+
+```bash
+git push origin v1.5.2
+```
+
+Nunca muevas ni borres una etiqueta ya publicada: quien la haya bajado o desplegado se quedaría con otra versión bajo el mismo nombre.
 
 El flujo `publicar` corre las pruebas unitarias, construye la imagen y la sube a ECR con la etiqueta `v1.4.0`. Si esa etiqueta ya existe, no la vuelve a construir: las etiquetas son inmutables. El resumen de la ejecución deja el commit, la imagen y su huella (digest).
 
@@ -270,7 +322,7 @@ terraform -chdir=base destroy -var permitir_borrar_estado=true
    - `comprobacion.sh`: **la operación real** que demuestra que tu versión funciona. Sale con 0 solo si funcionó.
 4. Edita `base/terraform.tfvars` (paso 2) y sigue los pasos 1 a 7.
 
-No necesitas tocar `desplegar.sh`, los flujos ni el módulo. Si tu proyecto usa Kubernetes, la pregunta es la misma (¿qué versión corre? ¿qué la comprueba? ¿cómo vuelvo?): `readiness` decide si recibe tráfico y `liveness` si se reinicia, pero ninguna reemplaza una comprobación de lo que hace el usuario.
+No necesitas tocar `desplegar.sh`, los flujos ni el módulo.
 
 ## Qué se verificó
 

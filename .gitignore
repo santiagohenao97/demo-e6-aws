@@ -1,4 +1,4 @@
-# Se generan desde bootstrap/ en cada cuenta (terraform output -raw ...).
+# Se generan desde base/ en cada cuenta (terraform output -raw ...).
 infra/backend.hcl
 infra/base.auto.tfvars
 
@@ -6,7 +6,7 @@ infra/base.auto.tfvars
 __pycache__/
 *.pyc
 
-# Terraform. El estado de infra/ vive en S3; el de bootstrap/ es local y NO se sube.
+# Terraform. El estado de infra/ vive en S3; el de base/ es local y NO se sube.
 .terraform/
 *.tfstate
 *.tfstate.*
