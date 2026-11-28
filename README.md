@@ -324,6 +324,8 @@ terraform -chdir=base destroy -var permitir_borrar_estado=true
 
 No necesitas tocar `desplegar.sh`, los flujos ni el módulo.
 
+Para escribir `comprobacion.sh` con un agente, el agente `release-engineer` de [estudia-devops-tools](https://github.com/santiagohenao97/estudia-devops-tools) sigue los cinco pasos del encuentro: pide solo la comprobación, la lee contigo, la hace fallar a propósito, prueba una versión rota controlada y escribe qué no comprueba. Si aún no despliegas en una nube, lo practica en local con Docker.
+
 ## Qué se verificó
 
 Probado de principio a fin el 27 de noviembre de 2026 en una cuenta real (`us-east-2`, red por defecto), con Terraform 1.17.2 y el proveedor `aws` 6.x:
